@@ -1,167 +1,185 @@
-import {OrbitControls} from "three/examples/jsm/Addons.js";
-import {Inspector} from "three/examples/jsm/inspector/Inspector.js";
-import {Fn} from "three/src/nodes/TSL.js";
+import {OrbitControls} from "three-stdlib";
+import {Inspector} from "three/addons/inspector/Inspector.js";
 import {
   cos,
-  cross,
-  dot,
-  float,
-  instancedBufferAttribute,
-  normalize,
-  PI2,
-  rand,
-  sin,
+  deltaTime,
+  Fn,
+  instancedArray,
+  instanceIndex,
+  positionLocal,
+  rotate,
   time,
+  uniform,
   vec3,
 } from "three/tsl";
-import {
-  IcosahedronGeometry,
-  InstancedBufferAttribute,
-  MeshBasicNodeMaterial,
-  PerspectiveCamera,
-  Scene,
-  Sprite,
-  SpriteNodeMaterial,
-  WebGPURenderer,
-} from "three/webgpu";
+import * as THREE from "three/webgpu";
+import {randomSphericalPosition} from "@/utils/randomSphericalPosition";
 
 export function useExperience(ref: Ref<HTMLCanvasElement | null>) {
   let disposeFn: (() => void) | null = null;
   whenever(ref, (canvas) => {
-    disposeFn = init(canvas);
+    disposeFn = setup(canvas);
   });
 
   onBeforeUnmount(() => {
     disposeFn?.();
   });
+}
 
-  function init(canvas: HTMLCanvasElement) {
-    // Scene
-    const scene = new Scene();
+function setup(canvas: HTMLCanvasElement) {
+  // Scene
+  const scene = new THREE.Scene();
 
-    /**
-     * Geometry
-     */
-    const geometry = new IcosahedronGeometry(1, 1);
+  /**
+   * Sizes
+   */
+  const sizes = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
 
-    /**
-     * Material
-     */
+  /**
+   * Camera
+   */
+  // Base camera
+  const camera = new THREE.PerspectiveCamera(
+    35,
+    sizes.width / sizes.height,
+    1,
+    30,
+  );
 
-    const material = new MeshBasicNodeMaterial({
-      transparent: true,
-      side: 2,
-      wireframe: true,
-    });
+  camera.position.set(0, 0, 10);
+  scene.add(camera);
 
-    /**
-     * Mesh
-     */
-    // const mesh = new Mesh(geometry, material);
-    // scene.add(mesh);
+  // Controls
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
 
-    /**
-     * Sprite
-     */
-    const aPosition = new InstancedBufferAttribute(
-      geometry.getAttribute("position").array.slice(),
-      3
-    );
+  /**
+   * Renderer
+   */
+  const renderer = new THREE.WebGPURenderer({
+    canvas: canvas,
+    alpha: true,
+    antialias: true,
+  });
+  renderer.setSize(sizes.width, sizes.height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.inspector = new Inspector() as unknown as THREE.InspectorBase;
 
-    const pos = instancedBufferAttribute(aPosition);
+  renderer.setAnimationLoop(animate);
 
-    const spriteMaterial = new SpriteNodeMaterial({
-      sizeAttenuation: true,
-      scaleNode: float(0.1),
-    });
+  window.addEventListener("resize", () => {
+    // Update sizes
+    sizes.width = window.innerWidth;
+    sizes.height = window.innerHeight;
 
-    spriteMaterial.positionNode = Fn(() => {
-      const scaledTime = time.mul(1);
-      const theta = scaledTime;
+    // Update camera
+    camera.aspect = sizes.width / sizes.height;
+    camera.updateProjectionMatrix();
 
-      const k = normalize(pos);
-      const vCos = pos.mul(cos(theta));
-      const kxv = cross(k, pos);
-      const kxvSin = kxv.mul(sin(theta));
-      const kDotV = dot(k, pos);
-      const kDotVTerm = k.mul(kDotV.mul(float(1).sub(cos(theta))));
-
-      const rotatedPosition = vCos.add(kxvSin).add(kDotVTerm);
-
-      return rotatedPosition;
-    })();
-
-    const sprite = new Sprite(spriteMaterial);
-    sprite.count = geometry.getAttribute("position").count;
-    scene.add(sprite);
-
-    /**
-     * Sizes
-     */
-    const sizes = {
-      width: window.innerWidth,
-      height: window.innerHeight,
-    };
-
-    window.addEventListener("resize", () => {
-      // Update sizes
-      sizes.width = window.innerWidth;
-      sizes.height = window.innerHeight;
-
-      // Update camera
-      camera.aspect = sizes.width / sizes.height;
-      camera.updateProjectionMatrix();
-
-      // Update renderer
-      renderer.setSize(sizes.width, sizes.height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    });
-
-    /**
-     * Camera
-     */
-    // Base camera
-    const camera = new PerspectiveCamera(35, sizes.width / sizes.height, 1, 30);
-
-    camera.position.set(0, 2, 5.3);
-    scene.add(camera);
-
-    // Controls
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-
-    /**
-     * Renderer
-     */
-    const renderer = new WebGPURenderer({
-      canvas: canvas,
-      alpha: true,
-      antialias: true,
-    });
+    // Update renderer
     renderer.setSize(sizes.width, sizes.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.inspector = new Inspector();
+  });
 
-    renderer.setAnimationLoop(animate);
+  // Setup
+  const count = 100;
 
-    /**
-     * Animate
-     */
-    function animate() {
-      // Update controls
-      controls.update();
+  // Geometry
+  const geometry = new THREE.SphereGeometry(
+    1,
+    3,
+    3,
+    Math.PI * 0.4,
+    Math.PI * 0.2,
+    Math.PI * 0.4,
+    Math.PI * 0.2,
+  );
+  geometry.translate(0, 0, -1);
 
-      // Render
-      renderer.render(scene, camera);
-    }
+  // Material
+  const material = new THREE.MeshBasicNodeMaterial({
+    wireframe: true,
+  });
 
-    function dispose() {
-      geometry.dispose();
-      material.dispose();
-      controls.dispose();
-      renderer.dispose();
-    }
+  // Uniforms
+  const scale = uniform(0.3);
+  const radius = uniform(1);
 
-    return dispose;
+  // Buffers
+  const initialPositionsBuffer = instancedArray(count, "vec3");
+  const positionsBuffer = instancedArray(count, "vec3");
+  const velocitiesBuffer = instancedArray(count, "vec3");
+
+  // Init compute
+  const init = Fn(() => {
+    const initialPosition = initialPositionsBuffer.element(instanceIndex);
+    const position = positionsBuffer.element(instanceIndex);
+    const velocity = velocitiesBuffer.element(instanceIndex);
+
+    // initialPosition.assign(randomSphericalPosition(instanceIndex.mul(3), 1));
+
+    velocity.assign(vec3(1, 0, 0));
+
+    position.assign(initialPosition);
+  })();
+
+  const initCompute = init.compute(count);
+  renderer.computeAsync(initCompute);
+
+  // Update compute
+  const update = Fn(() => {
+    const position = positionsBuffer.element(instanceIndex);
+    const velocity = velocitiesBuffer.element(instanceIndex);
+    // velocity.x.assign(instanceIndex.add(time).cos());
+    // velocity.z.assign(instanceIndex.add(time).sin());
+    // velocity.assign(rotate(velocity, position));
+
+    position.addAssign(velocity.mul(deltaTime));
+  })();
+  const updateCompute = update.compute(count);
+
+  material.positionNode = Fn(() => {
+    const position = positionsBuffer.element(instanceIndex);
+
+    // Scale
+    positionLocal.mulAssign(scale);
+
+    positionLocal.addAssign(position.mul(radius));
+    return positionLocal;
+  })();
+
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.count = count;
+  scene.add(mesh);
+
+  // Debug
+  const gui = (renderer.inspector as unknown as Inspector).createParameters(
+    "gui",
+  );
+  gui.add(scale, "value", 0, 1, 0.01).name("scale");
+  gui.add(radius, "value", 0, 10, 0.01).name("radius");
+
+  /**
+   * Animate
+   */
+  function animate() {
+    // Update controls
+    controls.update();
+
+    // Compute
+    renderer.compute(updateCompute);
+
+    // Render
+    renderer.render(scene, camera);
   }
+
+  function dispose() {
+    controls.dispose();
+    renderer.dispose();
+  }
+
+  return dispose;
 }

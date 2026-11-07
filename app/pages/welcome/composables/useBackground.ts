@@ -1,4 +1,4 @@
-import {OrbitControls} from "three/examples/jsm/Addons.js";
+import {OrbitControls} from "three-stdlib";
 import {
   color,
   Fn,
@@ -26,6 +26,7 @@ import {
 export function useBackground(ref: Ref<HTMLCanvasElement | null>) {
   let disposeFn: (() => void) | null = null;
   whenever(ref, (canvas) => {
+    console.log(canvas);
     disposeFn = init(canvas);
   });
 
@@ -145,7 +146,7 @@ export function useBackground(ref: Ref<HTMLCanvasElement | null>) {
       75,
       sizes.width / sizes.height,
       0.1,
-      100
+      100,
     );
     // camera.position.y = 5;
     camera.position.z = 0.4;
