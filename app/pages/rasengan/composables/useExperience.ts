@@ -2,18 +2,19 @@ import {OrbitControls} from "three-stdlib";
 import {Inspector} from "three/addons/inspector/Inspector.js";
 import {
   cos,
-  deltaTime,
   Fn,
+  hash,
   instancedArray,
   instanceIndex,
   positionLocal,
   rotate,
+  sin,
   time,
+  TWO_PI,
   uniform,
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import {randomSphericalPosition} from "@/utils/randomSphericalPosition";
 
 export function useExperience(ref: Ref<HTMLCanvasElement | null>) {
   let disposeFn: (() => void) | null = null;
@@ -111,17 +112,23 @@ function setup(canvas: HTMLCanvasElement) {
   // Buffers
   const initialPositionsBuffer = instancedArray(count, "vec3");
   const positionsBuffer = instancedArray(count, "vec3");
-  const velocitiesBuffer = instancedArray(count, "vec3");
+  const rotationsBuffer = instancedArray(count, "vec3");
 
   // Init compute
   const init = Fn(() => {
     const initialPosition = initialPositionsBuffer.element(instanceIndex);
     const position = positionsBuffer.element(instanceIndex);
-    const velocity = velocitiesBuffer.element(instanceIndex);
+    const rotation = rotationsBuffer.element(instanceIndex);
 
-    // initialPosition.assign(randomSphericalPosition(instanceIndex.mul(3), 1));
+    initialPosition.assign(vec3(1, 0, 0));
 
-    velocity.assign(vec3(1, 0, 0));
+    rotation.assign(
+      vec3(
+        hash(instanceIndex.add(345).mul(3)).mul(TWO_PI),
+        hash(instanceIndex).mul(TWO_PI),
+        hash(instanceIndex.add(123).mul(2)).mul(TWO_PI),
+      ),
+    );
 
     position.assign(initialPosition);
   })();
@@ -132,17 +139,22 @@ function setup(canvas: HTMLCanvasElement) {
   // Update compute
   const update = Fn(() => {
     const position = positionsBuffer.element(instanceIndex);
-    const velocity = velocitiesBuffer.element(instanceIndex);
-    // velocity.x.assign(instanceIndex.add(time).cos());
-    // velocity.z.assign(instanceIndex.add(time).sin());
-    // velocity.assign(rotate(velocity, position));
+    const rotation = rotationsBuffer.element(instanceIndex);
 
-    position.addAssign(velocity.mul(deltaTime));
+    const angle = time.mul(1);
+    const x = sin(angle);
+    const z = cos(angle);
+
+    position.assign(rotate(vec3(x, 0, z), rotation));
   })();
   const updateCompute = update.compute(count);
 
   material.positionNode = Fn(() => {
     const position = positionsBuffer.element(instanceIndex);
+
+    // const rotation = position.zyx.mul(PI);
+
+    // positionLocal.assign(rotate(positionLocal, rotation));
 
     // Scale
     positionLocal.mulAssign(scale);
