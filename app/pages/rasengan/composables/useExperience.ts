@@ -1,6 +1,8 @@
 import {OrbitControls} from "three-stdlib";
 import {Inspector} from "three/addons/inspector/Inspector.js";
+import {bloom} from "three/examples/jsm/tsl/display/BloomNode.js";
 import {
+  color,
   deltaTime,
   float,
   Fn,
@@ -8,12 +10,12 @@ import {
   instancedArray,
   instanceIndex,
   min,
+  pass,
   positionLocal,
   rotate,
   TWO_PI,
   uniform,
   uv,
-  vec2,
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -71,6 +73,19 @@ function setup(canvas: HTMLCanvasElement) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.inspector = new Inspector() as unknown as THREE.InspectorBase;
 
+  /**
+   * Post processing
+   */
+  const renderPipeline = new THREE.RenderPipeline(renderer);
+  const scenePass = pass(scene, camera);
+  const scenePassColor = scenePass.getTextureNode();
+
+  const bloomPass = bloom(scenePassColor);
+  bloomPass.threshold.value = 0;
+  bloomPass.strength.value = 0.25;
+
+  renderPipeline.outputNode = scenePassColor.add(bloomPass);
+
   renderer.setAnimationLoop(animate);
 
   window.addEventListener("resize", () => {
@@ -95,8 +110,8 @@ function setup(canvas: HTMLCanvasElement) {
     1,
     10,
     1,
-    Math.PI * 0.2,
-    Math.PI * 0.6,
+    Math.PI * 0.1,
+    Math.PI * 0.8,
     Math.PI * 0.45,
     Math.PI * 0.1,
   );
@@ -107,12 +122,15 @@ function setup(canvas: HTMLCanvasElement) {
     transparent: true,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    wireframe: false,
+    depthWrite: false,
   });
 
   // Uniforms
   const thickness = uniform(0.07);
   const radius = uniform(1.6);
   const timeScale = uniform(5);
+  const _color = uniform(color("#429eff"));
 
   // Buffers
   const anglesBuffer = instancedArray(count, "float");
@@ -175,7 +193,7 @@ function setup(canvas: HTMLCanvasElement) {
     return positionLocal;
   })();
 
-  material.maskNode = Fn(() => {
+  const strength = Fn(() => {
     const xCenter = float(0.95);
 
     const left = uv().x.smoothstep(0, xCenter);
@@ -183,9 +201,22 @@ function setup(canvas: HTMLCanvasElement) {
 
     const mask = min(left, right).clamp();
 
-    mask.mulAssign(float(0.5).sub(uv().distance(vec2(xCenter, 0.5))));
+    // const center = vec2(xCenter, 0.5);
 
-    return mask.step(0.1);
+    // mask.mulAssign(float(0.5).sub(uv().distance());
+
+    return mask;
+  });
+
+  // material.maskNode = Fn(() => {
+  //   const mask = strength();
+  //   return mask.step(0.1);
+  // })();
+
+  material.colorNode = Fn(() => {
+    const s = strength();
+
+    return _color.mul(s).mul(2);
   })();
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -199,6 +230,8 @@ function setup(canvas: HTMLCanvasElement) {
   gui.add(thickness, "value", 0, 1, 0.01).name("thickness");
   gui.add(radius, "value", 0, 10, 0.01).name("radius");
   gui.add(timeScale, "value", 0, 20, 0.01).name("timeScale");
+  gui.addColor(_color, "value").name("color");
+  gui.add(material, "wireframe").name("wireframe");
 
   /**
    * Animate
@@ -211,7 +244,7 @@ function setup(canvas: HTMLCanvasElement) {
     renderer.compute(updateCompute);
 
     // Render
-    renderer.render(scene, camera);
+    renderPipeline.render();
   }
 
   function dispose() {
