@@ -1,27 +1,16 @@
 import {OrbitControls} from "three-stdlib";
 import {Inspector} from "three/addons/inspector/Inspector.js";
 import {
-  abs,
-  asin,
-  atan,
-  cos,
+  deltaTime,
   Fn,
   hash,
   instancedArray,
   instanceIndex,
-  mat3,
-  modelWorldMatrix,
-  mx_atan2,
-  PI,
   positionLocal,
   rotate,
-  select,
-  sin,
-  time,
   TWO_PI,
   uniform,
   vec3,
-  vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -119,23 +108,34 @@ function setup(canvas: HTMLCanvasElement) {
   const radius = uniform(1);
   const timeScale = uniform(0.5);
 
-  material.positionNode = Fn(() => {
-    const angle = time.mul(timeScale);
+  // Buffers
+  const anglesBuffer = instancedArray(count, "float");
 
+  // Init compute
+  const initCompute = Fn(() => {
+    const angle = anglesBuffer.element(instanceIndex);
+
+    angle.addAssign(hash(instanceIndex).mul(TWO_PI));
+  })().compute(count);
+
+  renderer.computeAsync(initCompute);
+
+  // Update compute
+  const updateCompute = Fn(() => {
+    const angle = anglesBuffer.element(instanceIndex);
+
+    angle.addAssign(deltaTime.mul(timeScale));
+  })().compute(count);
+
+  material.positionNode = Fn(() => {
+    const angle = anglesBuffer.element(instanceIndex);
+
+    /**
+     * 先在 xz 平面上实现旋转，再旋转此平面
+     */
     const position = vec3(0, 0, 1);
 
-    const rotation = vec3(0, hash(instanceIndex).mul(TWO_PI).add(angle), 0);
-
-    rotation.assign(
-      rotate(
-        rotation,
-        vec3(
-          hash(instanceIndex.add(345).mul(3)),
-          0,
-          hash(instanceIndex.add(123).mul(2)),
-        ).mul(TWO_PI),
-      ),
-    );
+    const rotation = vec3(0, angle, 0);
 
     // 旋转自身
     positionLocal.assign(rotate(positionLocal, rotation));
@@ -147,6 +147,18 @@ function setup(canvas: HTMLCanvasElement) {
     positionLocal.mulAssign(scale);
 
     positionLocal.addAssign(position.mul(radius));
+
+    // 旋转 xz 平面
+    positionLocal.assign(
+      rotate(
+        positionLocal,
+        vec3(
+          hash(instanceIndex.add(234).mul(2)),
+          hash(instanceIndex.add(567).mul(4)),
+          hash(instanceIndex.add(345).mul(3)),
+        ).mul(TWO_PI),
+      ),
+    );
 
     return positionLocal;
   })();
@@ -161,7 +173,7 @@ function setup(canvas: HTMLCanvasElement) {
   );
   gui.add(scale, "value", 0, 1, 0.01).name("scale");
   gui.add(radius, "value", 0, 10, 0.01).name("radius");
-  gui.add(timeScale, "value", 0, 5, 0.01).name("timeScale");
+  gui.add(timeScale, "value", 0, 20, 0.01).name("timeScale");
 
   /**
    * Animate
@@ -169,6 +181,9 @@ function setup(canvas: HTMLCanvasElement) {
   function animate() {
     // Update controls
     controls.update();
+
+    // Update compute
+    renderer.compute(updateCompute);
 
     // Render
     renderer.render(scene, camera);
