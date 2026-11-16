@@ -1,18 +1,27 @@
 import {OrbitControls} from "three-stdlib";
 import {Inspector} from "three/addons/inspector/Inspector.js";
 import {
+  abs,
+  asin,
+  atan,
   cos,
   Fn,
   hash,
   instancedArray,
   instanceIndex,
+  mat3,
+  modelWorldMatrix,
+  mx_atan2,
+  PI,
   positionLocal,
   rotate,
+  select,
   sin,
   time,
   TWO_PI,
   uniform,
   vec3,
+  vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -108,58 +117,37 @@ function setup(canvas: HTMLCanvasElement) {
   // Uniforms
   const scale = uniform(0.3);
   const radius = uniform(1);
+  const timeScale = uniform(0.5);
 
-  // Buffers
-  const initialPositionsBuffer = instancedArray(count, "vec3");
-  const positionsBuffer = instancedArray(count, "vec3");
-  const rotationsBuffer = instancedArray(count, "vec3");
+  material.positionNode = Fn(() => {
+    const angle = time.mul(timeScale);
 
-  // Init compute
-  const init = Fn(() => {
-    const initialPosition = initialPositionsBuffer.element(instanceIndex);
-    const position = positionsBuffer.element(instanceIndex);
-    const rotation = rotationsBuffer.element(instanceIndex);
+    const position = vec3(0, 0, 1);
 
-    initialPosition.assign(vec3(1, 0, 0));
+    const rotation = vec3(0, hash(instanceIndex).mul(TWO_PI).add(angle), 0);
 
     rotation.assign(
-      vec3(
-        hash(instanceIndex.add(345).mul(3)).mul(TWO_PI),
-        hash(instanceIndex).mul(TWO_PI),
-        hash(instanceIndex.add(123).mul(2)).mul(TWO_PI),
+      rotate(
+        rotation,
+        vec3(
+          hash(instanceIndex.add(345).mul(3)),
+          0,
+          hash(instanceIndex.add(123).mul(2)),
+        ).mul(TWO_PI),
       ),
     );
 
-    position.assign(initialPosition);
-  })();
+    // 旋转自身
+    positionLocal.assign(rotate(positionLocal, rotation));
 
-  const initCompute = init.compute(count);
-  renderer.computeAsync(initCompute);
-
-  // Update compute
-  const update = Fn(() => {
-    const position = positionsBuffer.element(instanceIndex);
-    const rotation = rotationsBuffer.element(instanceIndex);
-
-    const angle = time.mul(1);
-    const x = sin(angle);
-    const z = cos(angle);
-
-    position.assign(rotate(vec3(x, 0, z), rotation));
-  })();
-  const updateCompute = update.compute(count);
-
-  material.positionNode = Fn(() => {
-    const position = positionsBuffer.element(instanceIndex);
-
-    // const rotation = position.zyx.mul(PI);
-
-    // positionLocal.assign(rotate(positionLocal, rotation));
+    // 偏移位置
+    position.assign(rotate(position, rotation, "XYZ"));
 
     // Scale
     positionLocal.mulAssign(scale);
 
     positionLocal.addAssign(position.mul(radius));
+
     return positionLocal;
   })();
 
@@ -173,6 +161,7 @@ function setup(canvas: HTMLCanvasElement) {
   );
   gui.add(scale, "value", 0, 1, 0.01).name("scale");
   gui.add(radius, "value", 0, 10, 0.01).name("radius");
+  gui.add(timeScale, "value", 0, 5, 0.01).name("timeScale");
 
   /**
    * Animate
@@ -180,9 +169,6 @@ function setup(canvas: HTMLCanvasElement) {
   function animate() {
     // Update controls
     controls.update();
-
-    // Compute
-    renderer.compute(updateCompute);
 
     // Render
     renderer.render(scene, camera);
