@@ -291,7 +291,6 @@ function setup(canvas: HTMLCanvasElement) {
         .mul(edgeStrength);
 
       const centerAlpha = dotStrength
-
         .pow4()
         .mul(2)
         .sub(1)
