@@ -1,6 +1,6 @@
-import {OrbitControls} from "three-stdlib";
-import {Inspector} from "three/addons/inspector/Inspector.js";
-import {bloom} from "three/examples/jsm/tsl/display/BloomNode.js";
+import { OrbitControls } from "three-stdlib";
+import { Inspector } from "three/addons/inspector/Inspector.js";
+import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import {
   color,
   deltaTime,
@@ -103,7 +103,7 @@ function setup(canvas: HTMLCanvasElement) {
   });
 
   // Setup
-  const count = 100;
+  const count = 300;
 
   // Geometry
   const geometry = new THREE.SphereGeometry(
