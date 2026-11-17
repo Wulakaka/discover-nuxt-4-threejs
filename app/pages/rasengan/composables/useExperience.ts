@@ -2,21 +2,30 @@ import { OrbitControls } from "three-stdlib";
 import { Inspector } from "three/addons/inspector/Inspector.js";
 import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import {
+  add,
+  cameraPosition,
   color,
   deltaTime,
+  dot,
   float,
   Fn,
   hash,
   instancedArray,
   instanceIndex,
+  max,
   min,
+  normalLocal,
+  normalView,
+  normalWorld,
   pass,
+  PI,
   positionLocal,
   rotate,
   TWO_PI,
   uniform,
   uv,
   vec3,
+  vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -71,22 +80,32 @@ function setup(canvas: HTMLCanvasElement) {
   });
   renderer.setSize(sizes.width, sizes.height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.inspector = new Inspector() as unknown as THREE.InspectorBase;
+  const inspector = new Inspector();
+  renderer.inspector = inspector as THREE.InspectorBase;
 
   /**
    * Post processing
    */
+  // Uniforms
+  const bloomThreshold = uniform(0.1);
+  const bloomStrength = uniform(0.25);
+
   const renderPipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const scenePassColor = scenePass.getTextureNode();
 
   const bloomPass = bloom(scenePassColor);
-  bloomPass.threshold.value = 0;
-  bloomPass.strength.value = 0.25;
+  bloomPass.threshold = bloomThreshold;
+  bloomPass.strength = bloomStrength;
 
   renderPipeline.outputNode = scenePassColor.add(bloomPass);
 
   renderer.setAnimationLoop(animate);
+
+  // Debug
+  const bloomGui = inspector.createParameters("bloom");
+  bloomGui.add(bloomThreshold, "value", 0, 2, 0.1).name("threshold");
+  bloomGui.add(bloomStrength, "value", 0, 2, 0.1).name("strength");
 
   window.addEventListener("resize", () => {
     // Update sizes
@@ -127,10 +146,10 @@ function setup(canvas: HTMLCanvasElement) {
   });
 
   // Uniforms
-  const thickness = uniform(0.07);
+  const thickness = uniform(0.01);
   const radius = uniform(1.6);
   const timeScale = uniform(5);
-  const _color = uniform(color("#429eff"));
+  const ballColor = uniform(color("#429eff"));
 
   // Buffers
   const anglesBuffer = instancedArray(count, "float");
@@ -159,10 +178,19 @@ function setup(canvas: HTMLCanvasElement) {
   material.positionNode = Fn(() => {
     const angle = anglesBuffer.element(instanceIndex);
 
+    const radiusStrength = hash(instanceIndex.mul(2).add(45))
+      .mul(PI)
+      .cos()
+      .smoothstep(0, 1)
+      .mul(0.9)
+      .add(0.1);
+
+    const finalRadius = radius.mul(radiusStrength);
+
     /**
      * 先在 xz 平面上实现旋转，再旋转此平面
      */
-    const position = vec3(0, 0, 1).mul(radius);
+    const position = vec3(0, 0, 1).mul(finalRadius);
 
     const rotation = vec3(0, angle, 0);
 
@@ -174,7 +202,7 @@ function setup(canvas: HTMLCanvasElement) {
     position.assign(rotate(position, rotation, "XYZ"));
 
     // Scale
-    positionLocal.mulAssign(vec3(1, thickness, 1), radius);
+    positionLocal.mulAssign(vec3(1, thickness, 1), finalRadius);
 
     positionLocal.addAssign(position);
 
@@ -208,15 +236,10 @@ function setup(canvas: HTMLCanvasElement) {
     return mask;
   });
 
-  // material.maskNode = Fn(() => {
-  //   const mask = strength();
-  //   return mask.step(0.1);
-  // })();
-
   material.colorNode = Fn(() => {
     const s = strength();
 
-    return _color.mul(s).mul(2);
+    return ballColor.mul(s).mul(2);
   })();
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -224,14 +247,71 @@ function setup(canvas: HTMLCanvasElement) {
   scene.add(mesh);
 
   // Debug
-  const gui = (renderer.inspector as unknown as Inspector).createParameters(
-    "gui",
-  );
+  const gui = inspector.createParameters("ball");
   gui.add(thickness, "value", 0, 1, 0.01).name("thickness");
   gui.add(radius, "value", 0, 10, 0.01).name("radius");
   gui.add(timeScale, "value", 0, 20, 0.01).name("timeScale");
-  gui.addColor(_color, "value").name("color");
+  gui.addColor(ballColor, "value").name("color");
   gui.add(material, "wireframe").name("wireframe");
+
+  /**
+   * Shell
+   */
+  {
+    // Geometry
+    const geometry = new THREE.SphereGeometry(1);
+
+    // Material
+    const material = new THREE.MeshBasicNodeMaterial({
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    // Uniforms
+    const edgeStrength = uniform(5);
+    const centerStrength = uniform(2);
+
+    // Position
+    material.positionNode = Fn(() => {
+      positionLocal.mulAssign(radius.mul(1.01));
+
+      return positionLocal;
+    })();
+
+    // Color
+    material.colorNode = Fn(() => {
+      const dotStrength = dot(normalLocal, cameraPosition.normalize());
+
+      const edgeAlpha = dotStrength
+        .clamp()
+        .oneMinus()
+        .mul(1.2)
+        .pow3()
+        .mul(edgeStrength);
+
+      const centerAlpha = dotStrength
+
+        .pow4()
+        .mul(2)
+        .sub(1)
+        .max(0)
+        .mul(centerStrength);
+
+      const alpha = max(edgeAlpha, centerAlpha);
+
+      return vec4(ballColor.rgb, alpha);
+    })();
+
+    // Mesh
+    const mesh = new THREE.Mesh(geometry, material);
+    scene.add(mesh);
+
+    // Debug
+    const gui = inspector.createParameters("shell");
+    gui.add(edgeStrength, "value", 0, 10, 0.1).name("edgeStrength");
+    gui.add(centerStrength, "value", 0, 10, 0.1).name("centerStrength");
+  }
 
   /**
    * Animate
