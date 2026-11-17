@@ -281,7 +281,7 @@ function setup(canvas: HTMLCanvasElement) {
 
     // Color
     material.colorNode = Fn(() => {
-      const dotStrength = dot(normalLocal, cameraPosition.normalize());
+      const dotStrength = dot(normalWorld, cameraPosition.normalize());
 
       const edgeAlpha = dotStrength
         .clamp()
