@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {useExperience} from "./composables/useExperience";
+import { useExperience } from "./composables/useExperience";
 
 const refCanvas = useTemplateRef<HTMLCanvasElement>("refCanvas");
 
