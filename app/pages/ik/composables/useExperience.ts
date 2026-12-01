@@ -200,7 +200,7 @@ async function setup(canvas: HTMLCanvasElement) {
     orbitControls.update();
 
     // Update solver
-    solver?.update();
+    solver.update();
 
     // Render
     renderer.render(scene, camera);
