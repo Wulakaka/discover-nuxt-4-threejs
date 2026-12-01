@@ -1,18 +1,13 @@
 import {
   CCDIKHelper,
   CCDIKSolver,
-  OrbitControls,
-  TransformControls,
-} from "three-stdlib";
+} from "three/addons/animation/CCDIKSolver.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { Inspector } from "three/addons/inspector/Inspector.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as THREE from "three/webgpu";
-
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath("/draco/");
-const gltfLoader = new GLTFLoader();
-gltfLoader.setDRACOLoader(dracoLoader);
 
 export function useExperience(ref: Ref<HTMLCanvasElement | null>) {
   let disposeFn: (() => void) | null = null;
@@ -26,6 +21,11 @@ export function useExperience(ref: Ref<HTMLCanvasElement | null>) {
 }
 
 async function setup(canvas: HTMLCanvasElement) {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath("/draco/");
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setDRACOLoader(dracoLoader);
+
   // Scene
   const scene = new THREE.Scene();
 
@@ -167,7 +167,7 @@ async function setup(canvas: HTMLCanvasElement) {
   transformControls.showX = false;
   transformControls.space = "world";
   transformControls.attach(B.target!);
-  scene.add(transformControls);
+  scene.add(transformControls.getHelper());
 
   transformControls.addEventListener(
     "mouseDown",
